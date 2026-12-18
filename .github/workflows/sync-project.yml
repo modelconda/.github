@@ -1,0 +1,49 @@
+# Adds every open issue and pull request in the organization to the ModelConda work board
+# (https://github.com/orgs/modelconda/projects/2). The Free plan allows one auto-add workflow per
+# project, and that only watches one repository.
+#
+# The token comes from a GitHub App installed on the modelconda organization, with read access to
+# issues and pull requests and write access to organization projects. Its client ID and private key
+# are the variable PROJECT_SYNC_CLIENT_ID and the secret PROJECT_SYNC_PRIVATE_KEY of the
+# project-sync environment, which only accepts main. Add a new repository to `repositories` below.
+name: Sync project board
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Add open issues and pull requests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: project-sync
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.PROJECT_SYNC_CLIENT_ID }}
+          private-key: ${{ secrets.PROJECT_SYNC_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: >-
+            .github,conda-model,conda-model-airllm,conda-model-core,conda-model-diffusers,
+            examples,infra,modelconda.github.io,recipes
+          permission-issues: read
+          permission-pull-requests: read
+          permission-organization-projects: write
+      - name: Add new items to the board
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: python3 scripts/sync-project.py
